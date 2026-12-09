@@ -6,6 +6,7 @@ import { h, trackUnsaved } from './dom.js';
 import { prefersReducedMotion } from './motion.js';
 import { showToast } from './toast.js';
 import { openBottomSheet } from './bottomSheet.js';
+import { createDocSlot } from './docPreview.js';
 import { asDate, formatShortDate, waitingFor } from '../domain/format.js';
 import { validateNote, normalizeDriveUrl } from '../domain/validate.js';
 import { AppError, OFFLINE_APPROVALS, friendlyMessage } from '../core/errors.js';
@@ -88,25 +89,29 @@ export function createReviewSheet(item, version, opts = {}) {
   let destroyed = false;
 
   // ------------------------------------------------------------ preview content
+  const docSlots = new Set(); // the document previews built so far (card and sheet); destroyed with them
   function preview() {
+    const docSlot = createDocSlot({ cls: 'rv-doc', expanded: true });
+    docSlots.add(docSlot);
     const changes = Array.isArray(version.changes) ? version.changes : [];
     const steps = Array.isArray(version.steps) ? version.steps : [];
     const firstVersion = version.number === 1;
     const url = normalizeDriveUrl(version.docUrl);
-    return h('div', { class: 'rv-preview' },
-      h('p', { class: 'lbl' }, 'Purpose'),
-      h('p', { class: 'rv-text' }, String(version.purpose || '')),
-      h('p', { class: 'lbl' }, 'Steps'),
-      h('ol', { class: 'rv-list' }, steps.map((s) => h('li', null, String(s)))),
+    const hasSteps = steps.length > 0;
+    const purpose = String(version.purpose || '');
+    // 1.2 sends have no steps: the purpose is just the sender's note. Older versions keep Purpose and Steps.
+    const pvEl = h('div', { class: 'rv-preview' },
+      hasSteps || purpose ? h('p', { class: 'lbl' }, hasSteps ? 'Purpose' : 'Note') : null,
+      hasSteps || purpose ? h('p', { class: 'rv-text' }, purpose) : null,
+      hasSteps ? h('p', { class: 'lbl' }, 'Steps') : null,
+      hasSteps ? h('ol', { class: 'rv-list' }, steps.map((s) => h('li', null, String(s)))) : null,
       h('p', { class: 'lbl' }, 'What changed'),
       changes.length && !firstVersion
         ? h('ul', { class: 'rv-list' }, changes.map((c) => h('li', null, String(c))))
         : h('p', { class: 'rv-text' }, firstVersion ? 'This is the first version.' : 'No changes listed for this version.'),
-      url
-        ? h('a', { class: 'rv-doc', href: url, target: '_blank', rel: 'noopener' },
-          h('i', { class: 'ti ti-paperclip', 'aria-hidden': 'true' }),
-          h('span', null, 'Open full document'))
-        : null);
+      docSlot.set(url));
+    pvEl.docSlot = docSlot;
+    return pvEl;
   }
 
   // ------------------------------------------------------------ actions
@@ -337,11 +342,12 @@ export function createReviewSheet(item, version, opts = {}) {
     const target = { rc: sheetRc, err: sheetErr, off: sheetOff, note: null, buttons: [] };
     const subtitle = verifier ? `Version ${version.number}, verified by ${verifier}` : `Version ${version.number}`;
     const close = h('button', { type: 'button', class: 'btn bs', onclick: () => { if (sheet) sheet.close(); } }, 'Close');
+    const sheetPreview = preview();
     const content = h('div', { class: 'rv-msheet' },
       h('div', { class: 'rv-mscroll' },
         h('p', { class: 'disp rv-mtitle' }, title),
         h('p', { class: 'rv-meta mu' }, subtitle),
-        preview(),
+        sheetPreview,
         sheetRc,
         sheetErr,
         sheetOff),
@@ -350,6 +356,8 @@ export function createReviewSheet(item, version, opts = {}) {
     sheet = openBottomSheet(content, {
       onClose: () => {
         sheet = null;
+        sheetPreview.docSlot.destroy();
+        docSlots.delete(sheetPreview.docSlot);
         if (view === target) view = null;
         if (onClosed && !done && !destroyed) onClosed();
       },
@@ -369,6 +377,8 @@ export function createReviewSheet(item, version, opts = {}) {
     destroyed = true;
     clearTimers();
     if (sheet) sheet.close();
+    for (const s of docSlots) s.destroy();
+    docSlots.clear();
     card.remove();
     finishToast(); // no-op unless succeed() ran; undoToast shows at most once
   };

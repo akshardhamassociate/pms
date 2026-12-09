@@ -5,14 +5,17 @@ import { configureErrorReporting, installGlobalHandlers } from './core/errors.js
 import {
   clearLocalCache, completeEmailLinkSignIn, sendEmailLink, signInWithGoogle, signOutUser, watchSession,
 } from './core/auth.js';
+import { createDrive } from './core/drive.js';
 import { watchConnection } from './core/connection.js';
 import { readVersion } from './core/version.js';
 import { applyUpdate, forceUpdate, prepareUpdate, registerServiceWorker } from './core/serviceWorker.js';
 import {
-  approve, createItem, moveStage, requestChanges, sendForReview, undo, updateInternalFields, updateItemFields, verify,
+  addVersion, approve, createItem, markSeen, moveStage, requestChanges, sendForReview, undo, updateInternalFields, updateItemFields, verify,
   watchItemInternal, watchItemVersions, watchItems,
 } from './data/items.js';
 import { acceptInput, createInput, remindInput, submitInput, updateInputFields, watchInputs } from './data/inputs.js';
+import { sendDocument } from './data/send.js';
+import { addComment, watchComments } from './data/comments.js';
 import { watchActivity, watchMilestones, watchUsers } from './data/feeds.js';
 
 boot({
@@ -29,6 +32,7 @@ boot({
   sendEmailLink,
   signOutUser,
   clearLocalCache,
+  createDrive,
   window,
   // New-version check and the service worker (Task 15)
   readVersion,
@@ -59,6 +63,12 @@ boot({
     createInput,
     acceptInput,
     updateInputFields,
+    sendDocument,
+    // 1.2 Task 3
+    addVersion,
+    markSeen,
+    watchComments,
+    addComment,
   },
 }).catch((err) => {
   document.getElementById('app').textContent = 'Something went wrong. Please reload the page.';
